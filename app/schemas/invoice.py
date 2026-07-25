@@ -20,6 +20,8 @@ class InvoiceOut(CamelModel):
     total: float
     status: InvoiceStatus
     business_id: Optional[str] = None
+    scan_source: Optional[str] = None
+    scan_message: Optional[str] = None
 
 
 class ConfirmInvoiceRequest(CamelModel):

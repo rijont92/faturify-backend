@@ -1,5 +1,5 @@
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.deps import CurrentBusiness, DbSession
@@ -27,6 +27,15 @@ class AiStatusOut(BaseModel):
     message: str
 
 
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+
+
+class ChatResponse(BaseModel):
+    answer: str
+    source: str
+
+
 @router.get("/ai-status", response_model=AiStatusOut)
 def get_ai_status() -> AiStatusOut:
     return AiStatusOut(**insight_service.ai_status())
@@ -37,7 +46,6 @@ def list_insights(db: DbSession, business: CurrentBusiness) -> list[AIInsightOut
     rows = insight_service.list_insights(db, business.id)
     if rows:
         return rows
-    # Auto-generate local insights when empty (OpenAI runs on Refresh)
     products = list(
         db.scalars(select(Product).where(Product.business_id == business.id)).all()
     )
@@ -56,10 +64,26 @@ async def refresh_insights(
         db, business, prefer_openai=True
     )
     if source == "openai":
-        message = f"Generated {len(insights)} insights with OpenAI."
+        message = f"Generated {len(insights)} insights with AI analyze."
     else:
-        status = insight_service.ai_status()
-        message = (
-            f"Generated {len(insights)} local insights. {status['message']}"
-        )
+        status_info = insight_service.ai_status()
+        message = f"Generated {len(insights)} local insights. {status_info['message']}"
     return InsightsRefreshResponse(source=source, insights=insights, message=message)
+
+
+@router.post("/chat", response_model=ChatResponse)
+async def business_chat(
+    payload: ChatRequest,
+    db: DbSession,
+    business: CurrentBusiness,
+) -> ChatResponse:
+    try:
+        result = await insight_service.ask_business_chat(db, business, payload.question)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc) or "AI chat failed",
+        ) from exc
+    return ChatResponse(answer=result["answer"], source=result["source"])

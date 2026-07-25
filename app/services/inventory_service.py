@@ -27,6 +27,7 @@ def product_to_schema(product: Product) -> ProductOut:
         status=status,  # type: ignore[arg-type]
         unit=product.unit,
         supplier_id=product.supplier_id,
+        expires_at=product.expires_at.isoformat() if product.expires_at else None,
     )
 
 

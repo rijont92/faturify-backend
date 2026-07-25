@@ -23,6 +23,7 @@ KOSOVO_SUPPLIERS: list[dict] = [
     },
     {
         "name": "Birra Peja Sh.a.",
+        "expiry_days": 180,
         "contact": "Fitim Berisha",
         "email": "shitje@birrapeja.com",
         "phone": "+383 39 421 222",
@@ -30,6 +31,7 @@ KOSOVO_SUPPLIERS: list[dict] = [
     },
     {
         "name": "Rugove Sh.p.k.",
+        "expiry_days": 365,
         "contact": "Liridon Krasniqi",
         "email": "info@rugove.eu",
         "phone": "+383 38 245 800",
@@ -37,6 +39,7 @@ KOSOVO_SUPPLIERS: list[dict] = [
     },
     {
         "name": "Coca-Cola HBC Kosovo",
+        "expiry_days": 270,
         "contact": "Drita Gashi",
         "email": "kosovo.orders@cchellenic.com",
         "phone": "+383 38 566 100",
@@ -58,6 +61,7 @@ KOSOVO_SUPPLIERS: list[dict] = [
     },
     {
         "name": "Frutomania Sh.p.k.",
+        "expiry_days": 60,
         "contact": "Elira Mustafa",
         "email": "orders@frutomania.com",
         "phone": "+383 44 500 700",
@@ -84,6 +88,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     # Snacks — Vipa / Devolli
     {
         "name": "Vipa Çips Paprika 150g",
+        "expiry_days": 120,
         "category": "Snacks",
         "stock": 120,
         "purchase_price": 0.55,
@@ -93,6 +98,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Vipa Çips Kripë & Uthull 150g",
+        "expiry_days": 120,
         "category": "Snacks",
         "stock": 110,
         "purchase_price": 0.55,
@@ -102,6 +108,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Vipa Corn Snack 80g",
+        "expiry_days": 120,
         "category": "Snacks",
         "stock": 95,
         "purchase_price": 0.35,
@@ -111,6 +118,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Eurocrem Çokollatë 100g",
+        "expiry_days": 180,
         "category": "Ëmbëlsira",
         "stock": 80,
         "purchase_price": 0.70,
@@ -120,6 +128,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Najada Biskota 200g",
+        "expiry_days": 150,
         "category": "Ëmbëlsira",
         "stock": 70,
         "purchase_price": 0.65,
@@ -130,6 +139,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     # Pije
     {
         "name": "Birra Peja 0.5L",
+        "expiry_days": 180,
         "category": "Pije",
         "stock": 144,
         "purchase_price": 0.55,
@@ -139,6 +149,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Birra Peja 2L",
+        "expiry_days": 180,
         "category": "Pije",
         "stock": 48,
         "purchase_price": 1.80,
@@ -148,6 +159,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Rugove Ujë Natyral 1.5L",
+        "expiry_days": 365,
         "category": "Pije",
         "stock": 200,
         "purchase_price": 0.28,
@@ -157,6 +169,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Rugove Ujë Natyral 0.5L",
+        "expiry_days": 365,
         "category": "Pije",
         "stock": 180,
         "purchase_price": 0.18,
@@ -166,6 +179,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Coca-Cola 1.5L",
+        "expiry_days": 270,
         "category": "Pije",
         "stock": 96,
         "purchase_price": 0.75,
@@ -175,6 +189,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Fanta Portokalli 1.5L",
+        "expiry_days": 270,
         "category": "Pije",
         "stock": 84,
         "purchase_price": 0.72,
@@ -184,6 +199,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Sprite 1.5L",
+        "expiry_days": 270,
         "category": "Pije",
         "stock": 72,
         "purchase_price": 0.72,
@@ -193,6 +209,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Frutomania Lëng Mollë 1L",
+        "expiry_days": 20,
         "category": "Pije",
         "stock": 60,
         "purchase_price": 0.85,
@@ -202,6 +219,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Frutomania Lëng Portokalli 1L",
+        "expiry_days": 60,
         "category": "Pije",
         "stock": 55,
         "purchase_price": 0.85,
@@ -212,6 +230,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     # Bulmet
     {
         "name": "Bylmet Qumësht i Freskët 1L",
+        "expiry_days": 12,
         "category": "Bulmet",
         "stock": 90,
         "purchase_price": 0.95,
@@ -221,6 +240,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Bylmet Jogurt Natyral 500g",
+        "expiry_days": 18,
         "category": "Bulmet",
         "stock": 75,
         "purchase_price": 0.70,
@@ -230,6 +250,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Bylmet Gjalpë 250g",
+        "expiry_days": 45,
         "category": "Bulmet",
         "stock": 40,
         "purchase_price": 1.80,
@@ -239,6 +260,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Bylmet Djathë i Bardhë 500g",
+        "expiry_days": 40,
         "category": "Bulmet",
         "stock": 35,
         "purchase_price": 2.40,
@@ -313,6 +335,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     # Mish / salla
     {
         "name": "Ben Af Salla Pule 300g",
+        "expiry_days": 25,
         "category": "Mish",
         "stock": 45,
         "purchase_price": 1.90,
@@ -322,6 +345,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Ben Af Suxhuk Viçi 300g",
+        "expiry_days": 35,
         "category": "Mish",
         "stock": 38,
         "purchase_price": 2.20,
@@ -331,6 +355,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Fileto Pule 1kg",
+        "expiry_days": 7,
         "category": "Mish",
         "stock": 28,
         "purchase_price": 4.50,
@@ -341,6 +366,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     # Fruta / perime (treg)
     {
         "name": "Domate 1kg",
+        "expiry_days": 8,
         "category": "Perime",
         "stock": 40,
         "purchase_price": 0.80,
@@ -350,6 +376,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Patate 1kg",
+        "expiry_days": 40,
         "category": "Perime",
         "stock": 80,
         "purchase_price": 0.35,
@@ -359,6 +386,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Mollë 1kg",
+        "expiry_days": 20,
         "category": "Fruta",
         "stock": 55,
         "purchase_price": 0.70,
@@ -368,6 +396,7 @@ KOSOVO_PRODUCTS: list[dict] = [
     },
     {
         "name": "Banane 1kg",
+        "expiry_days": 7,
         "category": "Fruta",
         "stock": 50,
         "purchase_price": 0.90,

@@ -95,12 +95,16 @@ def revenue_chart(db: DbSession, business: CurrentBusiness) -> list[ChartDataPoi
 
 @router.get("/price-history", response_model=list[PriceHistoryOut])
 def price_history(db: DbSession, business: CurrentBusiness) -> list[PriceHistoryOut]:
-    """Compare current purchase prices to earlier invoice line prices."""
+    """Compare current purchase prices to earlier invoice line prices.
+
+    `change` is ONLY purchase-price movement from invoice history.
+    If there is no prior invoice price, change is 0 (UI should show no history).
+    """
     products = db.scalars(
         select(Product).where(Product.business_id == business.id).order_by(Product.name)
     ).all()
 
-    since = date.today() - timedelta(days=90)
+    since = date.today() - timedelta(days=180)
     invoices = db.scalars(
         select(Invoice)
         .where(Invoice.business_id == business.id, Invoice.date >= since)
@@ -113,26 +117,27 @@ def price_history(db: DbSession, business: CurrentBusiness) -> list[PriceHistory
     for inv in invoices:
         for item in inv.items:
             key = item.name.strip().lower()
+            price = float(item.price or 0)
+            if price <= 0:
+                continue
             if key not in earliest:
-                earliest[key] = float(item.price)
-            latest[key] = float(item.price)
+                earliest[key] = price
+            latest[key] = price
 
     rows: list[PriceHistoryOut] = []
     for product in products:
         key = product.name.strip().lower()
         previous = earliest.get(key)
-        current = float(product.purchase_price)
-        if key in latest:
+        # Current = catalog purchase price (matches Purchase Price column)
+        current = float(product.purchase_price or 0)
+        # If we have invoice history but no catalog price, fall back to latest invoice
+        if current <= 0 and key in latest:
             current = latest[key]
+
         change = 0.0
-        if previous and previous > 0:
+        if previous is not None and previous > 0 and current > 0:
             change = round(((current - previous) / previous) * 100, 1)
-        # If no invoice history, show margin-based signal vs selling price
-        if previous is None and product.purchase_price > 0:
-            change = round(
-                ((product.selling_price - product.purchase_price) / product.purchase_price) * 100,
-                1,
-            )
+
         rows.append(
             PriceHistoryOut(
                 id=product.id,

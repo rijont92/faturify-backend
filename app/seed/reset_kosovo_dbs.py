@@ -26,6 +26,7 @@ from app.models import (
     StockMovement,
     Supplier,
 )
+from app.seed.catalog_expiry import apply_catalog_expiry
 from app.seed.kosovo_market_catalog import (
     CONSTRUCTION_PRODUCTS,
     KOSOVO_PRODUCTS,
@@ -203,6 +204,7 @@ def reset_faturify(db: Session) -> dict:
         db.commit()
 
         sync = sync_products_from_external_db(db, business_id)
+        apply_catalog_expiry(db, business_id)
         db.execute(delete(Supplier).where(Supplier.business_id == business_id))
         db.commit()
         # Clear auto-bootstrap invoices that used generic suppliers, then rebuild

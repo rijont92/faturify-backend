@@ -10,6 +10,7 @@ InsightType = Literal[
     "sales_forecast",
     "supplier",
     "stock_prediction",
+    "profit",
 ]
 
 InsightPriority = Literal["low", "medium", "high", "critical"]

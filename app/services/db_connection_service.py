@@ -550,6 +550,14 @@ def sync_products_from_external_db(
 
         names.append(name)
 
+    # Apply Kosovo catalog expiry windows by product name when available
+    try:
+        from app.seed.catalog_expiry import apply_catalog_expiry
+
+        apply_catalog_expiry(db, business_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not apply catalog expiry dates: %s", exc)
+
     row.last_message = (
         f"Synced {imported + updated} products from {row.host}:{row.port}/{row.database_name} "
         f"({imported} new, {updated} updated)"
