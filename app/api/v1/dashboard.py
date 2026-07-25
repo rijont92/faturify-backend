@@ -50,7 +50,11 @@ def get_dashboard_stats(db: DbSession, business: CurrentBusiness) -> DashboardSt
     todays_invoices = db.scalar(
         select(func.count())
         .select_from(Invoice)
-        .where(Invoice.business_id == business.id, Invoice.date == date.today())
+        .where(
+            Invoice.business_id == business.id,
+            Invoice.date == date.today(),
+            ~Invoice.id.like("PHIST-%"),
+        )
     ) or 0
 
     products = db.scalars(select(Product).where(Product.business_id == business.id)).all()

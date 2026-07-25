@@ -15,3 +15,4 @@ class ProductOut(CamelModel):
     status: ProductStatus
     unit: Optional[str] = None
     supplier_id: Optional[str] = None
+    expires_at: Optional[str] = None

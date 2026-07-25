@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from sqlalchemy import select
@@ -12,9 +13,11 @@ from app.models.business import Business
 from app.models.insight import AIInsight
 from app.models.invoice import Invoice
 from app.models.product import Product
+from app.models.stock_movement import StockMovement
 from app.models.supplier import Supplier
 from app.schemas.insight import AIInsightOut
 from app.services.dashboard_bootstrap_service import generate_inventory_insights
+from app.services.insight_engine import _out_last_days
 from app.services.openai_service import InsightDTO, get_openai_service
 
 logger = logging.getLogger(__name__)
@@ -38,8 +41,35 @@ def list_insights(db: Session, business_id: str) -> list[AIInsightOut]:
     ]
 
 
+def _detect_dead_stock(
+    products: list[Product], movements: list[StockMovement], *, limit: int = 10
+) -> list[dict[str, Any]]:
+    """Same rule as insight_engine: high stock + weak 90-day outbound sales."""
+    dead: list[tuple[float, Product, int]] = []
+    for p in products:
+        sold_90 = _out_last_days(movements, p.id, 90)
+        if p.stock >= 20 and sold_90 < max(p.stock * 0.15, 5):
+            blocked = float(p.stock) * float(p.purchase_price or 0)
+            dead.append((blocked, p, sold_90))
+    dead.sort(key=lambda x: x[0], reverse=True)
+    rows: list[dict[str, Any]] = []
+    for blocked, p, sold_90 in dead[:limit]:
+        rows.append(
+            {
+                "name": p.name,
+                "category": p.category,
+                "stock": p.stock,
+                "unit": p.unit or "copë",
+                "soldLast90Days": sold_90,
+                "purchasePrice": float(p.purchase_price or 0),
+                "blockedCapitalEur": round(blocked, 2),
+            }
+        )
+    return rows
+
+
 def build_business_context(db: Session, business: Business) -> dict[str, Any]:
-    """Build inventory/invoice context sent to OpenAI for insights."""
+    """Build inventory/invoice/insight context for OpenAI insights + chat."""
     settings = get_settings()
     products = list(
         db.scalars(
@@ -58,9 +88,27 @@ def build_business_context(db: Session, business: Business) -> dict[str, Any]:
     suppliers = list(
         db.scalars(select(Supplier).where(Supplier.business_id == business.id)).all()
     )
+    # Need enough history for 90-day dead-stock / sales answers
+    movements = list(
+        db.scalars(
+            select(StockMovement)
+            .where(StockMovement.business_id == business.id)
+            .order_by(StockMovement.date.desc())
+            .limit(2000)
+        ).all()
+    )
+    insight_rows = list(
+        db.scalars(
+            select(AIInsight)
+            .where(AIInsight.business_id == business.id)
+            .order_by(AIInsight.created_at.desc())
+            .limit(40)
+        ).all()
+    )
 
     product_payload = []
     low_stock = []
+    expiring = []
     for p in products:
         status = derive_product_status(
             p.stock,
@@ -68,6 +116,11 @@ def build_business_context(db: Session, business: Business) -> dict[str, Any]:
             expires_at=p.expires_at,
             expiry_warning_days=settings.EXPIRY_WARNING_DAYS,
         )
+        profit = float(p.selling_price) - float(p.purchase_price)
+        margin = (
+            (profit / float(p.purchase_price) * 100) if p.purchase_price else 0.0
+        )
+        sold_90 = _out_last_days(movements, p.id, 90)
         item = {
             "name": p.name,
             "category": p.category,
@@ -75,12 +128,37 @@ def build_business_context(db: Session, business: Business) -> dict[str, Any]:
             "unit": p.unit,
             "purchasePrice": p.purchase_price,
             "sellingPrice": p.selling_price,
+            "profitPerUnit": round(profit, 2),
+            "marginPercent": round(margin, 1),
             "status": status,
+            "soldLast90Days": sold_90,
             "expiresAt": p.expires_at.isoformat() if p.expires_at else None,
         }
         product_payload.append(item)
         if status in {"low_stock", "out_of_stock", "expiring"}:
             low_stock.append(item)
+        if status == "expiring":
+            expiring.append(item)
+
+    dead_stock = _detect_dead_stock(products, movements)
+    current_insights = [
+        {
+            "type": row.type,
+            "title": row.title,
+            "description": row.description,
+            "priority": row.priority,
+        }
+        for row in insight_rows
+    ]
+    insights_by_type: dict[str, list[dict[str, str]]] = {}
+    for row in current_insights:
+        insights_by_type.setdefault(str(row["type"]), []).append(
+            {
+                "title": str(row["title"]),
+                "description": str(row["description"]),
+                "priority": str(row["priority"]),
+            }
+        )
 
     return {
         "business_name": business.name,
@@ -88,9 +166,23 @@ def build_business_context(db: Session, business: Business) -> dict[str, Any]:
         "market": "Kosovo",
         "currency": "EUR",
         "low_stock_threshold": settings.LOW_STOCK_THRESHOLD,
+        "expiry_warning_days": settings.EXPIRY_WARNING_DAYS,
         "product_count": len(products),
-        "products": product_payload[:40],
+        "products": product_payload[:50],
         "low_stock_products": low_stock[:20],
+        "expiring_products": expiring[:20],
+        "dead_stock_products": dead_stock,
+        "current_insights": current_insights,
+        "insights_by_type": insights_by_type,
+        "recent_stock_movements": [
+            {
+                "product": m.product_name,
+                "quantity": m.quantity,
+                "date": m.date.isoformat(),
+                "type": m.type,
+            }
+            for m in movements[:40]
+        ],
         "recent_invoices": [
             {
                 "id": inv.id,
@@ -189,12 +281,89 @@ def ai_status() -> dict[str, Any]:
         "visionModel": settings.OPENAI_VISION_MODEL,
         "mode": "openai" if settings.openai_enabled else "local",
         "message": (
-            "OpenAI is active — Refresh insights will call the API."
+            "AI is active — Refresh insights will analyze your inventory."
             if settings.openai_enabled
             else (
-                "Add OPENAI_API_KEY and set USE_MOCK_AI=false in backend .env, then restart the API."
+                "AI is not configured. Add the API key in backend .env, set USE_MOCK_AI=false, then restart."
                 if not key_set
-                else "OPENAI_API_KEY is set but USE_MOCK_AI=true — set USE_MOCK_AI=false and restart."
+                else "AI key is set but USE_MOCK_AI=true — set USE_MOCK_AI=false and restart."
             )
         ),
     }
+
+
+async def ask_business_chat(db: Session, business: Business, question: str) -> dict[str, str]:
+    question = (question or "").strip()
+    if not question:
+        raise ValueError("Question is required")
+    context = build_business_context(db, business)
+    openai = get_openai_service()
+    if openai.enabled:
+        answer = await openai.business_chat(context, question)
+        return {"answer": answer, "source": "openai"}
+
+    return {"answer": _local_business_chat_answer(context, question), "source": "local"}
+
+
+def _local_business_chat_answer(context: dict[str, Any], question: str) -> str:
+    q = question.lower()
+    dead = list(context.get("dead_stock_products") or [])
+    insight_dead = (context.get("insights_by_type") or {}).get("dead_stock") or []
+    low = list(context.get("low_stock_products") or [])
+    expiring = list(context.get("expiring_products") or [])
+
+    asks_dead = bool(
+        re.search(
+            r"dead\s*stock|stok\s*i\s*vdekur|mall\s*q[eë]\s*rri|bllokon\s*kapital|"
+            r"nuk\s*shitet|slow\s*moving|ku\s*kam\s*dead",
+            q,
+        )
+    )
+    asks_low = bool(re.search(r"low\s*stock|stok\s*i\s*ul[eë]t|mbaron|munges", q))
+    asks_expiry = bool(re.search(r"expir|skadenc|skadon|afat", q))
+
+    if asks_dead:
+        if dead:
+            lines = [
+                f"{i}. {p['name']} — {p['stock']} {p.get('unit') or 'copë'} "
+                f"(shitje 90 ditë: {p['soldLast90Days']}, kapital i bllokuar €{p['blockedCapitalEur']:,.0f})"
+                for i, p in enumerate(dead[:5], 1)
+            ]
+            return (
+                "Dead stock (stok i lartë, shitje të ulëta në 90 ditë):\n"
+                + "\n".join(lines)
+                + "\n\nRekomandim: Mos porosit më këto SKU. Bëj zbritje 10–15% ose ofertë për t’i lëvizur."
+            )
+        if insight_dead:
+            return (
+                insight_dead[0]["description"]
+                + "\n\nRekomandim: Shiko kartën Dead Stock Detection te AI Insights."
+            )
+        return (
+            "Sipas të dhënave aktuale, nuk u gjet dead stock "
+            "(asnjë produkt me stok ≥20 dhe shitje të dobëta në 90 ditë)."
+        )
+
+    if asks_expiry and expiring:
+        names = ", ".join(p["name"] for p in expiring[:5])
+        return (
+            f"Produktet afër skadencës: {names}.\n"
+            "Rekomandim: Priorito shitjen e tyre përpara se të skadojnë."
+        )
+
+    if asks_low and low:
+        names = ", ".join(f"{p['name']} ({p['stock']})" for p in low[:5])
+        return (
+            f"Stok i ulët / kritik: {names}.\n"
+            "Rekomandim: Porosit së shpejti që të mos humbasësh shitje."
+        )
+
+    if dead:
+        p = dead[0]
+        return (
+            f"Bazuar në inventar, {p['name']} duket problematik: "
+            f"stok {p['stock']}, kapital i bllokuar ~€{p['blockedCapitalEur']:,.0f}. "
+            f"Sugjerim: ul çmimin 10% ose bëj ofertë. "
+            f"(Aktivizo AI për përgjigje më të sakta.)"
+        )
+    return "Nuk ka mjaftueshëm të dhëna. Sync produktet dhe kliko Refresh with AI."

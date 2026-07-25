@@ -26,14 +26,19 @@ def _now_iso() -> str:
 def _build_summaries(db: DbSession, business_id: str) -> list[ReportSummaryOut]:
     settings = get_settings()
     products = db.scalars(select(Product).where(Product.business_id == business_id)).all()
-    invoices = db.scalars(select(Invoice).where(Invoice.business_id == business_id)).all()
+    invoices = db.scalars(
+        select(Invoice).where(
+            Invoice.business_id == business_id,
+            ~Invoice.id.like("PHIST-%"),
+        )
+    ).all()
     insights = db.scalars(select(AIInsight).where(AIInsight.business_id == business_id)).all()
     suppliers = db.scalars(select(Supplier).where(Supplier.business_id == business_id)).all()
 
     low = 0
     valuation = 0.0
     for p in products:
-        valuation += p.stock * p.selling_price
+        valuation += p.stock * float(p.purchase_price or 0)
         st = derive_product_status(
             p.stock,
             low_threshold=settings.LOW_STOCK_THRESHOLD,
@@ -54,7 +59,7 @@ def _build_summaries(db: DbSession, business_id: str) -> list[ReportSummaryOut]:
         ReportSummaryOut(
             id="inventory-summary",
             title="Monthly inventory summary",
-            description=f"Stock levels, low-stock SKUs, and valuation for {month_label}.",
+            description=f"Stock levels, low-stock SKUs, and purchase valuation for {month_label}.",
             generated_at=generated,
             summary={
                 "products": len(products),
@@ -137,7 +142,10 @@ def _build_report_detail(
     elif report_id == "invoice-processing":
         invoices = db.scalars(
             select(Invoice)
-            .where(Invoice.business_id == business_id)
+            .where(
+                Invoice.business_id == business_id,
+                ~Invoice.id.like("PHIST-%"),
+            )
             .options(selectinload(Invoice.items))
             .order_by(Invoice.date.desc())
         ).all()
@@ -213,6 +221,7 @@ def download_report_pdf(
     detail = _build_report_detail(db, business.id, report_id)
     pdf_bytes = build_report_pdf(
         business_name=business.name,
+        business_category=business.category,
         title=detail.title,
         description=detail.description,
         generated_at=detail.generated_at,
