@@ -18,7 +18,16 @@ from app.models.supplier import Supplier
 
 
 def _unit(p: Product) -> str:
-    return p.unit or "copë"
+    u = (p.unit or "").strip().lower()
+    if not u or u in ("copë", "cope", "copë/ditë", "cope/dite"):
+        return "pcs"
+    if u == "qese":
+        return "bags"
+    if u == "shishe":
+        return "bottles"
+    if u == "kuti":
+        return "boxes"
+    return p.unit
 
 
 def _avg_daily_out(
@@ -116,12 +125,12 @@ def build_rich_insights(
             "stock_prediction",
             f"Smart Stock Prediction: {p.name}",
             (
-                f"Produkt: {p.name}\n"
-                f"Stoku aktual: {p.stock} {_unit(p)}\n"
-                f"Mesatarja e shitjes: {daily:.1f} {_unit(p)}/ditë\n"
-                f"Parashikim: Do të mbarojë për ~{days_left} ditë\n"
-                f"Rekomandim: Porosit {reorder_qty} {_unit(p)} së shpejti — "
-                "mos prit të mbarojë stoku."
+                f"Product: {p.name}\n"
+                f"Current stock: {p.stock} {_unit(p)}\n"
+                f"Average sales: {daily:.1f} {_unit(p)}/day\n"
+                f"Forecast: Out of stock in ~{days_left} days\n"
+                f"Recommendation: Order {reorder_qty} {_unit(p)} soon — "
+                "do not wait for stockout."
             ),
             priority,
         )
@@ -139,11 +148,11 @@ def build_rich_insights(
             "dead_stock",
             f"Dead Stock: {p.name}",
             (
-                f"Produkt: {p.name}\n"
-                f"Stok: {p.stock} {_unit(p)}\n"
-                f"Shitje në 90 ditët e fundit: {sold_90} {_unit(p)}\n"
-                f"Vlera e bllokuar: €{blocked:,.0f}\n"
-                f"Rekomandim: Mos porosit më. Krijo ofertë ose zbritje për ta lëvizur."
+                f"Product: {p.name}\n"
+                f"Stock: {p.stock} {_unit(p)}\n"
+                f"Sales in the last 90 days: {sold_90} {_unit(p)}\n"
+                f"Value tied up: €{blocked:,.0f}\n"
+                f"Recommendation: Do not reorder. Create an offer or discount to move it."
             ),
             "high" if blocked >= 100 else "medium",
         )
@@ -165,12 +174,12 @@ def build_rich_insights(
             "sales_forecast",
             f"Sales Forecast: {p.name}",
             (
-                f"Produkt: {p.name}\n"
-                f"Shitjet (30 ditët e mëparshme): {max(older, 0)} {_unit(p)}\n"
-                f"Shitjet (30 ditët e fundit): {recent} {_unit(p)}\n"
+                f"Product: {p.name}\n"
+                f"Sales (previous 30 days): {max(older, 0)} {_unit(p)}\n"
+                f"Sales (last 30 days): {recent} {_unit(p)}\n"
                 f"Trend: {'+' if growth >= 0 else ''}{growth * 100:.0f}%\n"
-                f"Parashikim muaji i ardhshëm: ~{forecast} {_unit(p)}\n"
-                f"Sugjerim: {'Rrite stokun para sezonit.' if growth > 0.2 else 'Mbaje stokun stabil dhe monitoro shitjet.'}"
+                f"Next month forecast: ~{forecast} {_unit(p)}\n"
+                f"Suggestion: {'Increase stock before the season.' if growth > 0.2 else 'Keep stock stable and monitor sales.'}"
             ),
             "medium",
         )
@@ -191,11 +200,11 @@ def build_rich_insights(
             "expiry",
             f"⚠ Expiry Alert: {p.name}",
             (
-                f"Produkt: {p.name}\n"
-                f"Skadon: {p.expires_at.strftime('%d %B %Y')}\n"
-                f"Ditë të mbetura: {days}\n"
-                f"Sasi: {p.stock} {_unit(p)}\n"
-                f"Rekomandim: Bëj ofertë -{discount}% për ta shitur para skadimit."
+                f"Product: {p.name}\n"
+                f"Expires: {p.expires_at.strftime('%d %B %Y')}\n"
+                f"Days remaining: {days}\n"
+                f"Quantity: {p.stock} {_unit(p)}\n"
+                f"Recommendation: Make a -{discount}% offer to sell before expiry."
             ),
             priority,
         )
@@ -225,15 +234,15 @@ def build_rich_insights(
                     "supplier",
                     "Supplier Intelligence",
                     (
-                        f"Krahasim furnizuesish (mesatare çmimi blerjeje):\n"
-                        f"{a.name}: €{avg_a:.2f} (besueshmëri {rel_a:.0f}%)\n"
-                        f"{b.name}: €{avg_b:.2f} (besueshmëri {rel_b:.0f}%)\n"
-                        f"Diferenca: {diff:+.1f}%\n"
-                        f"Rekomandim: "
+                        f"Supplier comparison (average purchase price):\n"
+                        f"{a.name}: €{avg_a:.2f} (reliability {rel_a:.0f}%)\n"
+                        f"{b.name}: €{avg_b:.2f} (reliability {rel_b:.0f}%)\n"
+                        f"Difference: {diff:+.1f}%\n"
+                        f"Recommendation: "
                         + (
-                            f"Prefero {a.name} për çmim më të mirë, ose negocio me {b.name}."
+                            f"Prefer {a.name} for better price, or negotiate with {b.name}."
                             if avg_a <= avg_b
-                            else f"Prefero {b.name} ose negocio me {a.name}."
+                            else f"Prefer {b.name} or negotiate with {a.name}."
                         )
                     ),
                     "medium",
@@ -244,10 +253,10 @@ def build_rich_insights(
                 "supplier",
                 f"Supplier Focus: {top.name}",
                 (
-                    f"Furnizuesi kryesor: {top.name}\n"
-                    f"Kategoria: {top.category or 'Shumicë'}\n"
-                    f"Porosi: {top.total_orders or 0} | Besueshmëri: {top.reliability or 90:.0f}%\n"
-                    f"Rekomandim: Mbaj marrëdhënie të qëndrueshme dhe krahaso çmimet çdo muaj."
+                    f"Main supplier: {top.name}\n"
+                    f"Category: {top.category or 'Wholesale'}\n"
+                    f"Orders: {top.total_orders or 0} | Reliability: {top.reliability or 90:.0f}%\n"
+                    f"Recommendation: Maintain a stable relationship and compare prices monthly."
                 ),
                 "low",
             )
@@ -266,12 +275,12 @@ def build_rich_insights(
             "profit",
             f"Profit Analyzer: {p.name}",
             (
-                f"Produkt: {p.name}\n"
+                f"Product: {p.name}\n"
                 f"Purchase: €{p.purchase_price:.2f}\n"
                 f"Selling: €{p.selling_price:.2f}\n"
                 f"Profit: €{profit:.2f}\n"
                 f"Margin: {pct:.0f}%\n"
-                f"Rekomandim: Good performer — mbaje stokun e këtij produkti."
+                f"Recommendation: Good performer — keep stock of this product."
             ),
             "medium",
         )
@@ -281,10 +290,10 @@ def build_rich_insights(
             "profit",
             f"Low Margin: {p.name}",
             (
-                f"Produkt: {p.name}\n"
+                f"Product: {p.name}\n"
                 f"Purchase: €{p.purchase_price:.2f} | Selling: €{p.selling_price:.2f}\n"
                 f"Profit: €{profit:.2f} | Margin: {pct:.0f}%\n"
-                f"Rekomandim: Rrit çmimin e shitjes ose negoço blerjen — margjina është e ulët."
+                f"Recommendation: Increase selling price or negotiate purchase — margin is low."
             ),
             "high" if pct < 10 else "medium",
         )
@@ -296,9 +305,9 @@ def build_rich_insights(
                 "restock",
                 f"Out of stock: {p.name}",
                 (
-                    f"Produkt: {p.name}\n"
-                    f"Stoku aktual: 0\n"
-                    f"Rekomandim: Porosit menjëherë për të shmangur humbjen e shitjeve."
+                    f"Product: {p.name}\n"
+                    f"Current stock: 0\n"
+                    f"Recommendation: Order immediately to avoid sales loss."
                 ),
                 "critical",
             )
@@ -307,10 +316,10 @@ def build_rich_insights(
                 "restock",
                 f"Low stock: {p.name}",
                 (
-                    f"Produkt: {p.name}\n"
-                    f"Stoku aktual: {p.stock} {_unit(p)}\n"
-                    f"Pragu: {settings.LOW_STOCK_THRESHOLD}\n"
-                    f"Rekomandim: Planifiko porosi të re këtë javë."
+                    f"Product: {p.name}\n"
+                    f"Current stock: {p.stock} {_unit(p)}\n"
+                    f"Threshold: {settings.LOW_STOCK_THRESHOLD}\n"
+                    f"Recommendation: Plan new order this week."
                 ),
                 "high",
             )

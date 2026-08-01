@@ -17,7 +17,7 @@ from app.models.stock_movement import StockMovement
 from app.models.supplier import Supplier
 from app.schemas.insight import AIInsightOut
 from app.services.dashboard_bootstrap_service import generate_inventory_insights
-from app.services.insight_engine import _out_last_days
+from app.services.insight_engine import _out_last_days, _unit
 from app.services.openai_service import InsightDTO, get_openai_service
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def _detect_dead_stock(
                 "name": p.name,
                 "category": p.category,
                 "stock": p.stock,
-                "unit": p.unit or "copë",
+                "unit": _unit(p),
                 "soldLast90Days": sold_90,
                 "purchasePrice": float(p.purchase_price or 0),
                 "blockedCapitalEur": round(blocked, 2),
@@ -325,45 +325,45 @@ def _local_business_chat_answer(context: dict[str, Any], question: str) -> str:
     if asks_dead:
         if dead:
             lines = [
-                f"{i}. {p['name']} — {p['stock']} {p.get('unit') or 'copë'} "
-                f"(shitje 90 ditë: {p['soldLast90Days']}, kapital i bllokuar €{p['blockedCapitalEur']:,.0f})"
+                f"{i}. {p['name']} — {p['stock']} {p.get('unit') or 'pcs'} "
+                f"(90-day sales: {p['soldLast90Days']}, blocked capital €{p['blockedCapitalEur']:,.0f})"
                 for i, p in enumerate(dead[:5], 1)
             ]
             return (
-                "Dead stock (stok i lartë, shitje të ulëta në 90 ditë):\n"
+                "Dead stock (high stock, low sales in 90 days):\n"
                 + "\n".join(lines)
-                + "\n\nRekomandim: Mos porosit më këto SKU. Bëj zbritje 10–15% ose ofertë për t’i lëvizur."
+                + "\n\nRecommendation: Do not reorder these SKUs. Offer a 10–15% discount or promotion to move them."
             )
         if insight_dead:
             return (
                 insight_dead[0]["description"]
-                + "\n\nRekomandim: Shiko kartën Dead Stock Detection te AI Insights."
+                + "\n\nRecommendation: See the Dead Stock Detection card in AI Insights."
             )
         return (
-            "Sipas të dhënave aktuale, nuk u gjet dead stock "
-            "(asnjë produkt me stok ≥20 dhe shitje të dobëta në 90 ditë)."
+            "According to current data, no dead stock was found "
+            "(no product with stock ≥20 and low sales in 90 days)."
         )
 
     if asks_expiry and expiring:
         names = ", ".join(p["name"] for p in expiring[:5])
         return (
-            f"Produktet afër skadencës: {names}.\n"
-            "Rekomandim: Priorito shitjen e tyre përpara se të skadojnë."
+            f"Products near expiry: {names}.\n"
+            "Recommendation: Prioritize selling them before they expire."
         )
 
     if asks_low and low:
         names = ", ".join(f"{p['name']} ({p['stock']})" for p in low[:5])
         return (
-            f"Stok i ulët / kritik: {names}.\n"
-            "Rekomandim: Porosit së shpejti që të mos humbasësh shitje."
+            f"Low / critical stock: {names}.\n"
+            "Recommendation: Order soon to avoid losing sales."
         )
 
     if dead:
         p = dead[0]
         return (
-            f"Bazuar në inventar, {p['name']} duket problematik: "
-            f"stok {p['stock']}, kapital i bllokuar ~€{p['blockedCapitalEur']:,.0f}. "
-            f"Sugjerim: ul çmimin 10% ose bëj ofertë. "
-            f"(Aktivizo AI për përgjigje më të sakta.)"
+            f"Based on inventory, {p['name']} seems problematic: "
+            f"stock {p['stock']}, blocked capital ~€{p['blockedCapitalEur']:,.0f}. "
+            f"Suggestion: lower price by 10% or make an offer. "
+            f"(Enable AI for more accurate answers.)"
         )
-    return "Nuk ka mjaftueshëm të dhëna. Sync produktet dhe kliko Refresh with AI."
+    return "Not enough data. Sync products and click Refresh with AI."

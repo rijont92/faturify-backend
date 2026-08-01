@@ -10,7 +10,7 @@ from app.core.ids import generate_id, generate_scan_invoice_id, today_iso, utcno
 from app.models.invoice import Invoice, InvoiceItem
 from app.models.product import Product
 from app.models.stock_movement import StockMovement
-from app.schemas.invoice import InvoiceOut, InvoiceProductOut
+from app.schemas.invoice import ConfirmInvoiceLine, InvoiceOut, InvoiceProductOut
 from app.services.openai_service import OpenAIService, get_openai_service
 
 
@@ -196,7 +196,13 @@ async def upload_invoice(
     )
 
 
-def confirm_invoice(db: Session, business_id: str, invoice_id: str) -> dict:
+def confirm_invoice(
+    db: Session,
+    business_id: str,
+    invoice_id: str,
+    *,
+    lines: list[ConfirmInvoiceLine] | None = None,
+) -> dict:
     invoice = db.scalar(
         select(Invoice)
         .where(Invoice.id == invoice_id, Invoice.business_id == business_id)
@@ -207,6 +213,11 @@ def confirm_invoice(db: Session, business_id: str, invoice_id: str) -> dict:
     if invoice.status == "confirmed":
         return {"ok": True}
 
+    expiry_by_name: dict[str, date | None] = {}
+    if lines:
+        for line in lines:
+            expiry_by_name[line.name.strip().lower()] = line.expires_at
+
     for item in invoice.items:
         product = db.scalar(
             select(Product).where(
@@ -215,6 +226,8 @@ def confirm_invoice(db: Session, business_id: str, invoice_id: str) -> dict:
             )
         )
         qty = int(round(item.quantity))
+        line_expiry = expiry_by_name.get(item.name.strip().lower())
+
         if product is None:
             product = Product(
                 id=generate_id("prd"),
@@ -226,13 +239,23 @@ def confirm_invoice(db: Session, business_id: str, invoice_id: str) -> dict:
                 selling_price=round(float(item.price) * 1.25, 2),
                 unit=None,
                 supplier_id=None,
+                expires_at=line_expiry,
                 created_at=utcnow(),
             )
             db.add(product)
             db.flush()
         else:
+            if line_expiry is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=(
+                        f"Expiry date is required when restocking existing product "
+                        f"'{item.name}'"
+                    ),
+                )
             product.stock += qty
             product.purchase_price = float(item.price)
+            product.expires_at = line_expiry
 
         db.add(
             StockMovement(

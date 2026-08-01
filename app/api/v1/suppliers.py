@@ -1,11 +1,12 @@
-from fastapi import APIRouter
-from sqlalchemy import func, select
+from fastapi import APIRouter, Response, status
+from sqlalchemy import select
 
 from app.core.deps import CurrentBusiness, DbSession
 from app.core.ids import generate_id, utcnow
 from app.models.invoice import Invoice
 from app.models.supplier import Supplier
-from app.schemas.supplier import SupplierOut
+from app.schemas.supplier import SupplierCreate, SupplierOut, SupplierUpdate
+from app.services import supplier_service
 from app.services.supplier_profiles import build_supplier_profile
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
@@ -30,7 +31,6 @@ def _sync_suppliers_from_invoices(db: DbSession, business_id: str) -> None:
 
     changed = False
 
-    # Enrich incomplete existing rows + update order counts from invoices
     for name, row in by_existing.items():
         invs = by_name.get(name, [])
         profile = build_supplier_profile(name, order_count=len(invs) or row.total_orders)
@@ -57,7 +57,6 @@ def _sync_suppliers_from_invoices(db: DbSession, business_id: str) -> None:
             row.reliability = profile["reliability"]
             changed = True
 
-    # Create missing suppliers from invoices
     for name, invs in by_name.items():
         if name in by_existing:
             continue
@@ -78,7 +77,6 @@ def _sync_suppliers_from_invoices(db: DbSession, business_id: str) -> None:
         )
         changed = True
 
-    # If no invoices and no suppliers, nothing to do
     if changed:
         db.commit()
 
@@ -89,16 +87,29 @@ def list_suppliers(db: DbSession, business: CurrentBusiness) -> list[SupplierOut
     rows = db.scalars(
         select(Supplier).where(Supplier.business_id == business.id).order_by(Supplier.name)
     ).all()
-    return [
-        SupplierOut(
-            id=row.id,
-            name=row.name,
-            contact=row.contact,
-            email=row.email,
-            phone=row.phone,
-            category=row.category,
-            total_orders=row.total_orders,
-            reliability=row.reliability,
-        )
-        for row in rows
-    ]
+    return [supplier_service.supplier_to_schema(row) for row in rows]
+
+
+@router.post("", response_model=SupplierOut, status_code=status.HTTP_201_CREATED)
+def create_supplier(
+    payload: SupplierCreate, db: DbSession, business: CurrentBusiness
+) -> SupplierOut:
+    return supplier_service.create_supplier(db, business.id, payload)
+
+
+@router.patch("/{supplier_id}", response_model=SupplierOut)
+def update_supplier(
+    supplier_id: str,
+    payload: SupplierUpdate,
+    db: DbSession,
+    business: CurrentBusiness,
+) -> SupplierOut:
+    return supplier_service.update_supplier(db, business.id, supplier_id, payload)
+
+
+@router.delete("/{supplier_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_supplier(
+    supplier_id: str, db: DbSession, business: CurrentBusiness
+) -> Response:
+    supplier_service.delete_supplier(db, business.id, supplier_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal, Optional
 
 from app.schemas.common import CamelModel
@@ -24,8 +25,14 @@ class InvoiceOut(CamelModel):
     scan_message: Optional[str] = None
 
 
+class ConfirmInvoiceLine(CamelModel):
+    name: str
+    expires_at: Optional[date] = None
+
+
 class ConfirmInvoiceRequest(CamelModel):
     invoice_id: Optional[str] = None
+    lines: Optional[list[ConfirmInvoiceLine]] = None
 
 
 class OkResponse(CamelModel):
