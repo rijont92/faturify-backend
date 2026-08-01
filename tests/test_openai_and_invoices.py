@@ -54,7 +54,7 @@ async def test_openai_failure_raises_not_mock():
     svc = OpenAIService(settings_obj)
     svc.enabled = True
     svc.client = client
-    with pytest.raises(RuntimeError, match="Invoice scan failed"):
+    with pytest.raises(RuntimeError, match="AI analyze failed"):
         await svc.extract_invoice(b"img", "inv.png", "image/png")
 
 

@@ -33,6 +33,10 @@ def confirm_invoice(
     business: CurrentBusiness,
     payload: ConfirmInvoiceRequest | None = None,
 ) -> OkResponse:
-    _ = payload
-    result = invoice_service.confirm_invoice(db, business.id, invoice_id)
+    result = invoice_service.confirm_invoice(
+        db,
+        business.id,
+        invoice_id,
+        lines=payload.lines if payload else None,
+    )
     return OkResponse(ok=result["ok"])

@@ -265,7 +265,7 @@ class OpenAIService:
                 "stock_prediction, dead_stock, sales_forecast, expiry, supplier, profit, restock. "
                 "Prefer 2 insights for expiry and stock_prediction when many products qualify. "
                 "Write descriptions as structured bullet lists with product names, numbers, days, € amounts, "
-                "and a clear recommendation line. Albanian or English is fine. "
+                "and a clear recommendation line. Write everything in English only (do not use Albanian). "
                 "Use EUR. Use only products/suppliers from the context. Do not invent SKUs."
             )
             response = self.client.chat.completions.create(
@@ -312,7 +312,7 @@ class OpenAIService:
         system = (
             "You are Faturify AI Business Chat for Kosovo SMB owners (grocery / retail).\n"
             "Use ONLY the provided business context JSON. Never invent products or numbers.\n"
-            "Language: answer in Albanian if the question is Albanian (or mixed), else English.\n"
+            "Language: always answer in English (do not use Albanian, even if the question is asked in Albanian).\n"
             "Be concrete: name products, stock units, € blocked capital, and 90-day sales when present.\n"
             "Context map (priority order when answering):\n"
             "1) insights_by_type / current_insights — already computed AI Insights cards\n"
@@ -363,7 +363,7 @@ class OpenAIService:
             temperature=0.2,
         )
         return (response.choices[0].message.content or "").strip() or (
-            "Nuk pashë mjaftueshëm të dhëna për të përgjigjur. Sync inventarin dhe provo përsëri."
+            "I did not see enough data to answer. Sync the inventory and try again."
         )
 
 
