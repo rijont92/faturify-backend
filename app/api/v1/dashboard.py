@@ -63,8 +63,6 @@ def get_dashboard_stats(db: DbSession, business: CurrentBusiness) -> DashboardSt
         status_value = derive_product_status(
             product.stock,
             low_threshold=settings.LOW_STOCK_THRESHOLD,
-            expires_at=product.expires_at,
-            expiry_warning_days=settings.EXPIRY_WARNING_DAYS,
         )
         if status_value in {"low_stock", "out_of_stock"}:
             low_stock_items += 1

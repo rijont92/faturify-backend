@@ -24,7 +24,6 @@ class Product(Base):
     supplier_id: Mapped[Optional[str]] = mapped_column(
         String(64), ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True
     )
-    expires_at: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

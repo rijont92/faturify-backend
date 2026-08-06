@@ -251,19 +251,22 @@ class OpenAIService:
 
     async def generate_insights(self, business_context: dict[str, Any]) -> list[InsightDTO]:
         if not self.enabled or self.client is None:
-            return mock_generate_insights(business_context)
+            raise RuntimeError(
+                "AI insights not available: OpenAI is not configured or not enabled. "
+                "Falling back to local insight engine."
+            )
 
         try:
             system = (
                 "You are Faturify, an inventory intelligence assistant for Kosovo / Albania SMBs. "
                 "Return ONLY valid JSON with key 'insights' (array of 10 to 14 items). "
                 "Each insight must have: type, title, description, priority. "
-                "Allowed types: restock, dead_stock, price_alert, expiry, sales_forecast, "
+                "Allowed types: restock, dead_stock, price_alert, sales_forecast, "
                 "supplier, stock_prediction, profit. "
                 "Priorities: low|medium|high|critical. "
                 "IMPORTANT: Include AT LEAST one insight for EACH of these types when data allows: "
-                "stock_prediction, dead_stock, sales_forecast, expiry, supplier, profit, restock. "
-                "Prefer 2 insights for expiry and stock_prediction when many products qualify. "
+                "stock_prediction, dead_stock, sales_forecast, supplier, profit, restock. "
+                "Prefer 2 insights for stock_prediction when many products qualify. "
                 "Write descriptions as structured bullet lists with product names, numbers, days, € amounts, "
                 "and a clear recommendation line. Write everything in English only (do not use Albanian). "
                 "Use EUR. Use only products/suppliers from the context. Do not invent SKUs."
@@ -298,8 +301,8 @@ class OpenAIService:
                 raise ValueError("no valid insights returned")
             return parsed
         except Exception as exc:  # noqa: BLE001
-            logger.warning("OpenAI insights generation failed, using mock: %s", exc)
-            return mock_generate_insights(business_context)
+            logger.warning("OpenAI insights generation failed, falling back to local: %s", exc)
+            raise  # re-raise so caller uses local engine
 
     async def business_chat(
         self, business_context: dict[str, Any], question: str
@@ -324,11 +327,9 @@ class OpenAIService:
             "List the product names with stock and blocked capital. "
             "Do NOT say data is missing if those arrays are non-empty.\n"
             "- low stock / mungesë → low_stock_products\n"
-            "- expiry / skadencë → expiring_products (do not confuse with dead stock)\n"
             "- profit / margin → products[].marginPercent / profitPerUnit\n"
             "- suppliers → suppliers + insights_by_type.supplier\n"
-            "If the relevant list is empty, say clearly that none were detected — "
-            "do not give generic advice about expiry when asked about dead stock.\n"
+            "If the relevant list is empty, say clearly that none were detected.\n"
             "Format: short answer with a numbered list when multiple products, "
             "then one clear recommendation."
         )
@@ -341,7 +342,6 @@ class OpenAIService:
             "product_count": business_context.get("product_count"),
             "dead_stock_products": business_context.get("dead_stock_products") or [],
             "low_stock_products": business_context.get("low_stock_products") or [],
-            "expiring_products": business_context.get("expiring_products") or [],
             "insights_by_type": business_context.get("insights_by_type") or {},
             "current_insights": business_context.get("current_insights") or [],
             "suppliers": business_context.get("suppliers") or [],

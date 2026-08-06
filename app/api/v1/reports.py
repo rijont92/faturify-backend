@@ -42,8 +42,6 @@ def _build_summaries(db: DbSession, business_id: str) -> list[ReportSummaryOut]:
         st = derive_product_status(
             p.stock,
             low_threshold=settings.LOW_STOCK_THRESHOLD,
-            expires_at=p.expires_at,
-            expiry_warning_days=settings.EXPIRY_WARNING_DAYS,
         )
         if st in {"low_stock", "out_of_stock"}:
             low += 1
@@ -96,7 +94,7 @@ def _build_summaries(db: DbSession, business_id: str) -> list[ReportSummaryOut]:
         ReportSummaryOut(
             id="ai-recommendations",
             title="AI recommendations log",
-            description="Restock, expiry, and stock alerts for your current inventory.",
+            description="Restock and stock alerts for your current inventory.",
             generated_at=generated,
             summary={
                 "insights": len(insights),
@@ -133,8 +131,6 @@ def _build_report_detail(
                 "status": derive_product_status(
                     p.stock,
                     low_threshold=settings.LOW_STOCK_THRESHOLD,
-                    expires_at=p.expires_at,
-                    expiry_warning_days=settings.EXPIRY_WARNING_DAYS,
                 ),
             }
             for p in products

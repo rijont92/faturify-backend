@@ -108,13 +108,10 @@ def build_business_context(db: Session, business: Business) -> dict[str, Any]:
 
     product_payload = []
     low_stock = []
-    expiring = []
     for p in products:
         status = derive_product_status(
             p.stock,
             low_threshold=settings.LOW_STOCK_THRESHOLD,
-            expires_at=p.expires_at,
-            expiry_warning_days=settings.EXPIRY_WARNING_DAYS,
         )
         profit = float(p.selling_price) - float(p.purchase_price)
         margin = (
@@ -132,13 +129,10 @@ def build_business_context(db: Session, business: Business) -> dict[str, Any]:
             "marginPercent": round(margin, 1),
             "status": status,
             "soldLast90Days": sold_90,
-            "expiresAt": p.expires_at.isoformat() if p.expires_at else None,
         }
         product_payload.append(item)
-        if status in {"low_stock", "out_of_stock", "expiring"}:
+        if status in {"low_stock", "out_of_stock"}:
             low_stock.append(item)
-        if status == "expiring":
-            expiring.append(item)
 
     dead_stock = _detect_dead_stock(products, movements)
     current_insights = [
@@ -166,11 +160,9 @@ def build_business_context(db: Session, business: Business) -> dict[str, Any]:
         "market": "Kosovo",
         "currency": "EUR",
         "low_stock_threshold": settings.LOW_STOCK_THRESHOLD,
-        "expiry_warning_days": settings.EXPIRY_WARNING_DAYS,
         "product_count": len(products),
         "products": product_payload[:50],
         "low_stock_products": low_stock[:20],
-        "expiring_products": expiring[:20],
         "dead_stock_products": dead_stock,
         "current_insights": current_insights,
         "insights_by_type": insights_by_type,
@@ -310,7 +302,7 @@ def _local_business_chat_answer(context: dict[str, Any], question: str) -> str:
     dead = list(context.get("dead_stock_products") or [])
     insight_dead = (context.get("insights_by_type") or {}).get("dead_stock") or []
     low = list(context.get("low_stock_products") or [])
-    expiring = list(context.get("expiring_products") or [])
+    products = list(context.get("products") or [])
 
     asks_dead = bool(
         re.search(
@@ -320,8 +312,62 @@ def _local_business_chat_answer(context: dict[str, Any], question: str) -> str:
         )
     )
     asks_low = bool(re.search(r"low\s*stock|stok\s*i\s*ul[eë]t|mbaron|munges", q))
-    asks_expiry = bool(re.search(r"expir|skadenc|skadon|afat", q))
+    asks_margin = bool(
+        re.search(
+            r"margin|profit|fitim|best\s*margin|highest\s*margin|"
+            r"more\s*money|m[eë]\s*sjell|produktet?\s*m[eë]\s*mir[eë]",
+            q,
+        )
+    )
+    asks_order = bool(
+        re.search(
+            r"order|reorder|porosi|what\s*to\s*(buy|order)|this\s*week|"
+            r"çfarë\s*duhet|furnizim",
+            q,
+        )
+    )
+    asks_losing = bool(re.search(r"los(e|ing)\s*money|humb\s*para|çfarë\s*produkt.*humb", q))
 
+    # --- Best margin products ---
+    if asks_margin or asks_losing:
+        scored = sorted(
+            [p for p in products if p.get("purchasePrice", 0) > 0],
+            key=lambda p: p.get("marginPercent", 0),
+            reverse=not asks_losing,
+        )
+        if scored:
+            top = scored[:5]
+            lines = [
+                f"{i}. {p['name']} — margin {p['marginPercent']:.1f}%  "
+                f"(buy €{p['purchasePrice']:.2f} → sell €{p.get('sellingPrice', 0):.2f}, "
+                f"profit €{p.get('profitPerUnit', 0):.2f}/unit)"
+                for i, p in enumerate(top, 1)
+            ]
+            label = "Lowest margin (losing money)" if asks_losing else "Best margin products"
+            rec = (
+                "Recommendation: Increase selling price or switch supplier for the low-margin items."
+                if asks_losing
+                else "Recommendation: Prioritize these in promotions and keep them well stocked."
+            )
+            return f"{label}:\n" + "\n".join(lines) + f"\n\n{rec}"
+        return "No products with price data found. Please sync your inventory first."
+
+    # --- What to order this week ---
+    if asks_order:
+        restock = [p for p in products if p.get("status") in {"low_stock", "out_of_stock"}]
+        if restock:
+            lines = [
+                f"{i}. {p['name']} — stock: {p['stock']} {p.get('unit') or 'pcs'}"
+                for i, p in enumerate(restock[:6], 1)
+            ]
+            return (
+                "Items to reorder this week (low/out of stock):\n"
+                + "\n".join(lines)
+                + "\n\nRecommendation: Order enough to cover at least 2 weeks of sales."
+            )
+        return "All products are well stocked. No urgent orders needed this week."
+
+    # --- Dead stock ---
     if asks_dead:
         if dead:
             lines = [
@@ -344,13 +390,7 @@ def _local_business_chat_answer(context: dict[str, Any], question: str) -> str:
             "(no product with stock ≥20 and low sales in 90 days)."
         )
 
-    if asks_expiry and expiring:
-        names = ", ".join(p["name"] for p in expiring[:5])
-        return (
-            f"Products near expiry: {names}.\n"
-            "Recommendation: Prioritize selling them before they expire."
-        )
-
+    # --- Low stock ---
     if asks_low and low:
         names = ", ".join(f"{p['name']} ({p['stock']})" for p in low[:5])
         return (
@@ -358,12 +398,16 @@ def _local_business_chat_answer(context: dict[str, Any], question: str) -> str:
             "Recommendation: Order soon to avoid losing sales."
         )
 
-    if dead:
-        p = dead[0]
-        return (
-            f"Based on inventory, {p['name']} seems problematic: "
-            f"stock {p['stock']}, blocked capital ~€{p['blockedCapitalEur']:,.0f}. "
-            f"Suggestion: lower price by 10% or make an offer. "
-            f"(Enable AI for more accurate answers.)"
-        )
-    return "Not enough data. Sync products and click Refresh with AI."
+    # --- Generic fallback using product context ---
+    if products:
+        top_margin = max(products, key=lambda p: p.get("marginPercent", 0), default=None)
+        if top_margin:
+            return (
+                f"Based on your inventory ({len(products)} products), "
+                f"the best margin product is {top_margin['name']} "
+                f"({top_margin['marginPercent']:.1f}% margin). "
+                f"You have {len(low)} low-stock items and {len(dead)} dead-stock items. "
+                f"Enable AI in settings for more detailed answers."
+            )
+
+    return "Not enough data to answer. Please sync products and try again."

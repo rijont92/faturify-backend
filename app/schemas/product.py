@@ -18,7 +18,6 @@ class ProductOut(CamelModel):
     status: ProductStatus
     unit: Optional[str] = None
     supplier_id: Optional[str] = None
-    expires_at: Optional[str] = None
 
 
 class ProductCreate(CamelModel):
@@ -29,7 +28,6 @@ class ProductCreate(CamelModel):
     selling_price: float = Field(default=0, ge=0)
     unit: Optional[str] = Field(default=None, max_length=64)
     supplier_id: Optional[str] = None
-    expires_at: Optional[date] = None
 
 
 class ProductUpdate(CamelModel):
@@ -40,9 +38,7 @@ class ProductUpdate(CamelModel):
     selling_price: Optional[float] = Field(default=None, ge=0)
     unit: Optional[str] = Field(default=None, max_length=64)
     supplier_id: Optional[str] = None
-    expires_at: Optional[date] = None
 
 
 class ProductRestock(CamelModel):
     quantity: int = Field(gt=0)
-    expires_at: date

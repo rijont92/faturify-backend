@@ -213,11 +213,6 @@ def confirm_invoice(
     if invoice.status == "confirmed":
         return {"ok": True}
 
-    expiry_by_name: dict[str, date | None] = {}
-    if lines:
-        for line in lines:
-            expiry_by_name[line.name.strip().lower()] = line.expires_at
-
     for item in invoice.items:
         product = db.scalar(
             select(Product).where(
@@ -226,7 +221,6 @@ def confirm_invoice(
             )
         )
         qty = int(round(item.quantity))
-        line_expiry = expiry_by_name.get(item.name.strip().lower())
 
         if product is None:
             product = Product(
@@ -239,23 +233,13 @@ def confirm_invoice(
                 selling_price=round(float(item.price) * 1.25, 2),
                 unit=None,
                 supplier_id=None,
-                expires_at=line_expiry,
                 created_at=utcnow(),
             )
             db.add(product)
             db.flush()
         else:
-            if line_expiry is None:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail=(
-                        f"Expiry date is required when restocking existing product "
-                        f"'{item.name}'"
-                    ),
-                )
             product.stock += qty
             product.purchase_price = float(item.price)
-            product.expires_at = line_expiry
 
         db.add(
             StockMovement(

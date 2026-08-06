@@ -177,10 +177,7 @@ def seed(force: bool = False) -> None:
         db.add_all(suppliers)
         db.flush()  # ensure supplier PKs exist before products reference them
 
-        today = date.today()
-        expiry_soon = today + timedelta(days=20)
-
-        products = [
+        today = date.today()        products = [
             Product(
                 id="prd_001",
                 business_id="biz_001",
@@ -246,7 +243,6 @@ def seed(force: bool = False) -> None:
                 selling_price=5.5,
                 unit="boxes",
                 supplier_id="sup_004",
-                expires_at=expiry_soon,
             ),
             Product(
                 id="prd_006",
@@ -487,16 +483,7 @@ def seed(force: bool = False) -> None:
                 )
             )
 
-        db.add(
-            AIInsight(
-                id="ins_004",
-                business_id="biz_002",
-                type="expiry",
-                title="Expiry Alert",
-                description="Vitamin C expires in 20 days.",
-                priority="critical",
-            )
-        )
+
         db.add(
             AIInsight(
                 id="ins_008",

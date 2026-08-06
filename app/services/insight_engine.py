@@ -184,31 +184,6 @@ def build_rich_insights(
             "medium",
         )
 
-    # --- Feature 4: Expiry Date Intelligence ---
-    expiring: list[tuple[int, Product]] = []
-    for p in products:
-        if p.expires_at is None:
-            continue
-        days = (p.expires_at - today).days
-        if days <= settings.EXPIRY_WARNING_DAYS:
-            expiring.append((days, p))
-    expiring.sort(key=lambda x: x[0])
-    for days, p in expiring[:8]:
-        priority = "critical" if days <= 7 else "high" if days <= 14 else "medium"
-        discount = 30 if days <= 7 else 20 if days <= 14 else 10
-        add(
-            "expiry",
-            f"⚠ Expiry Alert: {p.name}",
-            (
-                f"Product: {p.name}\n"
-                f"Expires: {p.expires_at.strftime('%d %B %Y')}\n"
-                f"Days remaining: {days}\n"
-                f"Quantity: {p.stock} {_unit(p)}\n"
-                f"Recommendation: Make a -{discount}% offer to sell before expiry."
-            ),
-            priority,
-        )
-
     # --- Feature 5: Supplier Intelligence ---
     if suppliers:
         # Compare purchase prices across invoices by supplier for overlapping products

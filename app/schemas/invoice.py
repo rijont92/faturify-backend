@@ -27,7 +27,6 @@ class InvoiceOut(CamelModel):
 
 class ConfirmInvoiceLine(CamelModel):
     name: str
-    expires_at: Optional[date] = None
 
 
 class ConfirmInvoiceRequest(CamelModel):

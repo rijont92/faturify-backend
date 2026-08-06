@@ -18,8 +18,6 @@ def product_to_schema(product: Product) -> ProductOut:
     status = derive_product_status(
         product.stock,
         low_threshold=settings.LOW_STOCK_THRESHOLD,
-        expires_at=product.expires_at,
-        expiry_warning_days=settings.EXPIRY_WARNING_DAYS,
     )
     return ProductOut(
         id=product.id,
@@ -31,7 +29,6 @@ def product_to_schema(product: Product) -> ProductOut:
         status=status,  # type: ignore[arg-type]
         unit=product.unit,
         supplier_id=product.supplier_id,
-        expires_at=product.expires_at.isoformat() if product.expires_at else None,
     )
 
 
@@ -91,7 +88,6 @@ def create_product(
         selling_price=float(payload.selling_price),
         unit=(payload.unit or None),
         supplier_id=payload.supplier_id,
-        expires_at=payload.expires_at,
         created_at=utcnow(),
     )
     db.add(product)
@@ -139,7 +135,6 @@ def restock_product(
 ) -> ProductOut:
     product = _get_product_row(db, business_id, product_id)
     product.stock += int(payload.quantity)
-    product.expires_at = payload.expires_at
     db.add(
         StockMovement(
             business_id=business_id,

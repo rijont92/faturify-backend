@@ -33,15 +33,9 @@ def derive_product_status(
     stock: int,
     *,
     low_threshold: int = 50,
-    expires_at: Optional[date] = None,
-    expiry_warning_days: int = 30,
 ) -> str:
     if stock <= 0:
         return "out_of_stock"
-    if expires_at is not None:
-        days_left = (expires_at - date.today()).days
-        if 0 <= days_left <= expiry_warning_days:
-            return "expiring"
     if stock <= low_threshold:
         return "low_stock"
     return "in_stock"
